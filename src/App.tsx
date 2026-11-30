@@ -1,97 +1,154 @@
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Home as HomeIcon, PlusCircle, Heart, Sparkles, History as HistoryIcon, Users } from 'lucide-react';
 import Matches from './pages/Matches';
 import History from './pages/History';
 import HomePage from './pages/Home';
 import Submit from './pages/Submit';
 import Rate from './pages/Rate';
-import NamePrompt from './components/NamePrompt';
-import { Home as HomeIcon, PlusCircle, Heart, Sparkles, History as HistoryIcon } from 'lucide-react';
+import { CreateGroup, GroupSettings, JoinGroup } from './pages/Groups';
+import { GroupApiContext } from './context/GroupContext';
+import { createGroupApi, groupApi, type Group } from './lib/api';
+import { auth, startSignIn } from './lib/auth';
 
-import { UserProvider, useUser } from './context/UserContext';
+const navItems = [
+  { path: '/', label: 'Home', Icon: HomeIcon },
+  { path: '/submit', label: 'Add a name', Icon: PlusCircle },
+  { path: '/rate', label: 'Vote', Icon: Heart },
+  { path: '/matches', label: 'Matches', Icon: Sparkles },
+  { path: '/history', label: 'History', Icon: HistoryIcon },
+  { path: '/groups', label: 'Groups', Icon: Users },
+];
 
 function Layout() {
-  const { userName, setUserName } = useUser();
-  const [showNamePrompt, setShowNamePrompt] = useState(false);
+  const session = auth.useSession();
+  const { pathname, search } = useLocation();
+  const [error, setError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
 
-  // Check if name is valid
-  useEffect(() => {
-    const isValid = userName === 'Daric' || userName === 'Megan';
-
-    if (!isValid) {
-      if (userName) {
-        // If they have a name but it's invalid (not Daric/Megan), clear it immediately and show prompt
-        setUserName('');
-        setShowNamePrompt(true);
-      } else {
-        // If no name, wait for interacton
-        const handleInteraction = () => {
-          // Check again, in case it was set elsewhere
-          if (!userName) {
-            setShowNamePrompt(true);
-          }
-        };
-
-        window.addEventListener('click', handleInteraction);
-        window.addEventListener('keydown', handleInteraction);
-
-        return () => {
-          window.removeEventListener('click', handleInteraction);
-          window.removeEventListener('keydown', handleInteraction);
-        };
-      }
+  async function logIn() {
+    setSigningIn(true);
+    setError('');
+    try {
+      const destination = new URL(window.location.href);
+      destination.searchParams.delete('sign-in');
+      const failure = new URL(destination);
+      failure.searchParams.set('sign-in', 'failed');
+      await startSignIn(destination.href, failure.href);
+    } catch (error) {
+      setError((error as Error).message);
+      setSigningIn(false);
     }
-  }, [userName, setUserName]);
-
-  const handleSaveName = (name: string) => {
-    setUserName(name);
-    setShowNamePrompt(false);
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink font-sans">
-      <NamePrompt isOpen={showNamePrompt} onSave={handleSaveName} />
-      <header className="bg-surface border-b border-line sticky top-0 z-10 px-4 py-3 flex items-center justify-between shadow-sm">
-        <Link to="/" className="text-xl font-bold text-app-accent">
-          Nomen
-        </Link>
-        <nav className="flex gap-4">
-          <Link to="/" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
-            <HomeIcon size={24} />
-          </Link>
-          <Link to="/submit" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
-            <PlusCircle size={24} />
-          </Link>
-          <Link to="/rate" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
-            <Heart size={24} />
-          </Link>
-          <Link to="/matches" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full relative">
-            <Sparkles size={24} />
-          </Link>
-          <Link to="/history" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
-            <HistoryIcon size={24} />
-          </Link>
-        </nav>
+    <div className="min-h-screen bg-canvas font-sans text-ink">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 py-3 shadow-sm">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
+          <Link to="/" className="text-xl font-bold text-app-accent">Nomen</Link>
+          {session.data && <nav aria-label="Main navigation" className="flex gap-1">
+            {navItems.map(({ path, label, Icon }) => (
+              <Link key={path} to={path} aria-label={label} aria-current={pathname === path ? 'page' : undefined}
+                className="rounded-full p-2 text-muted hover:bg-hover hover:text-ink"><Icon size={22} /></Link>
+            ))}
+          </nav>}
+        </div>
       </header>
-      <main className="max-w-md mx-auto p-4">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/submit" element={<Submit />} />
-          <Route path="/rate" element={<Rate />} />
-          <Route path="/matches" element={<Matches />} />
-          <Route path="/history" element={<History />} />
-        </Routes>
-      </main>
+      {session.isPending ? <p role="status" className="mx-auto max-w-md p-4 text-muted">Checking your session…</p>
+        : session.data ? <SignedIn key={session.data.user.id} name={session.data.user.name} />
+          : <main className="mx-auto max-w-md space-y-4 px-4 py-12">
+            <h1 className="text-4xl font-extrabold">Find the perfect name together.</h1>
+            <p className="text-muted">{pathname === '/join' ? 'Log in to accept your group invitation.' : 'Vote on names and see which ones your group likes.'}</p>
+            {(error || session.error || new URLSearchParams(search).has('sign-in')) &&
+              <p role="alert" className="text-app-accent">{error || (session.error?.status === 503
+                ? 'Sign-in is unavailable on this deployment.' : 'Could not sign in. Try again.')}</p>}
+            <button type="button" onClick={logIn} disabled={signingIn || session.error?.status === 503}
+              className="rounded-xl border border-control bg-app-brand px-6 py-3 font-semibold text-onbrand hover:bg-brandhover disabled:opacity-60">
+              {signingIn ? 'Opening sign-in…' : 'Log in'}
+            </button>
+          </main>}
     </div>
   );
 }
 
-export default function App() {
-  return (
-    <UserProvider>
-      <BrowserRouter>
-        <Layout />
-      </BrowserRouter>
-    </UserProvider>
+function SignedIn({ name }: { name: string }) {
+  const [groups, setGroups] = useState<Group[] | null>(null);
+  const [selectedId, setSelectedId] = useState(() => localStorage.getItem('nomen-group'));
+  const [error, setError] = useState('');
+  const group = groups?.find(({ id }) => id === selectedId) ?? groups?.[0];
+  const groupId = group?.id;
+  const api = useMemo(() => groupId ? createGroupApi(groupId) : null, [groupId]);
+
+  useEffect(() => {
+    let current = true;
+    groupApi.list().then(
+      (data) => { if (current) setGroups(data); },
+      (error: Error) => { if (current) setError(error.message); },
+    );
+    return () => { current = false; };
+  }, []);
+
+  function selectGroup(id: string) {
+    localStorage.setItem('nomen-group', id);
+    setSelectedId(id);
+  }
+
+  async function logOut() {
+    setError('');
+    try {
+      const { error } = await auth.signOut();
+      if (error) throw new Error(error.message);
+    } catch (error) {
+      setError((error as Error).message);
+    }
+  }
+
+  const settings = (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold">Your groups</h1>
+      {group && <GroupSettings key={group.id} group={group} />}
+      <CreateGroup onCreated={(created) => {
+        setGroups((current) => [...(current ?? []), created]);
+        selectGroup(created.id);
+      }} />
+    </div>
   );
+
+  return (
+    <main className="mx-auto max-w-md space-y-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-muted">{name}</span>
+        <button type="button" className="font-medium text-app-accent" onClick={logOut}>Log out</button>
+      </div>
+      {error && <p role="alert" className="text-sm text-app-accent">{error}</p>}
+      {group && <label className="flex items-center gap-2 font-medium">
+        Voting group
+        <select value={group.id} onChange={(event) => selectGroup(event.target.value)}
+          className="min-w-0 flex-1 rounded-lg border border-control bg-surface px-2 py-1 text-ink">
+          {groups?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>}
+      <GroupApiContext.Provider value={api} key={groupId}>
+        <Routes>
+          <Route path="/join" element={<JoinGroup onJoined={async (id) => {
+            setGroups(await groupApi.list());
+            selectGroup(id);
+          }} />} />
+          <Route path="/groups" element={groups ? settings : !error && <p role="status">Loading groups…</p>} />
+          {api && <>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/submit" element={<Submit />} />
+            <Route path="/rate" element={<Rate />} />
+            <Route path="/matches" element={<Matches />} />
+            <Route path="/history" element={<History />} />
+          </>}
+          <Route path="*" element={groups ? settings : !error && <p role="status">Loading groups…</p>} />
+        </Routes>
+      </GroupApiContext.Provider>
+    </main>
+  );
+}
+
+export default function App() {
+  return <BrowserRouter><Layout /></BrowserRouter>;
 }

@@ -1,18 +1,17 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Rate from './Rate';
-import { API } from '../lib/api';
 
-vi.mock('../lib/api', () => ({
-    API: {
+const API = vi.hoisted(() => ({
         getNames: vi.fn(),
         vote: vi.fn(),
         getAlternatives: vi.fn(),
         getSimilarVibes: vi.fn(),
         submitName: vi.fn(),
         seed: vi.fn(),
-    },
 }));
+
+vi.mock('../context/GroupContext', () => ({ useGroupApi: () => API }));
 
 describe('Rate', () => {
     beforeEach(() => {
@@ -20,13 +19,13 @@ describe('Rate', () => {
     });
 
     it('renders loading state initially', () => {
-        (API.getNames as any).mockReturnValue(new Promise(() => { }));
+        API.getNames.mockReturnValue(new Promise(() => { }));
         render(<Rate />);
         expect(screen.getByText(/loading names/i)).toBeInTheDocument();
     });
 
     it('renders empty state when no names', async () => {
-        (API.getNames as any).mockResolvedValue([]);
+        API.getNames.mockResolvedValue([]);
         render(<Rate />);
         await waitFor(() => {
             expect(screen.getByText(/all caught up/i)).toBeInTheDocument();
@@ -41,7 +40,7 @@ describe('Rate', () => {
                 gender: 'girl',
             },
         ];
-        (API.getNames as any).mockResolvedValue(mockNames);
+        API.getNames.mockResolvedValue(mockNames);
         render(<Rate />);
         await waitFor(() => {
             expect(screen.getByText('Alice')).toBeInTheDocument();
@@ -56,8 +55,8 @@ describe('Rate', () => {
                 gender: 'girl',
             },
         ];
-        (API.getNames as any).mockResolvedValue(mockNames);
-        (API.vote as any).mockResolvedValue({ status: 'ok' });
+        API.getNames.mockResolvedValue(mockNames);
+        API.vote.mockResolvedValue({ status: 'ok' });
 
         render(<Rate />);
         await waitFor(() => {
@@ -105,8 +104,8 @@ describe('Rate', () => {
                 gender: 'boy',
             },
         ];
-        (API.getNames as any).mockResolvedValue(mockNames);
-        (API.vote as any).mockResolvedValue({ status: 'ok', match: true });
+        API.getNames.mockResolvedValue(mockNames);
+        API.vote.mockResolvedValue({ status: 'ok', match: true });
         vi.spyOn(Math, 'random').mockReturnValue(0.99);
 
         render(<Rate />);
@@ -123,7 +122,7 @@ describe('Rate', () => {
         });
     });
     it('handles API error gracefully and displays it', async () => {
-        (API.getNames as any).mockResolvedValue({ error: 'Some error' });
+        API.getNames.mockResolvedValue({ error: 'Some error' });
         const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
 
         render(<Rate />);

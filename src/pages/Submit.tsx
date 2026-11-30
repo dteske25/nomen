@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { API } from '../lib/api';
+import { useGroupApi } from '../context/GroupContext';
 import { CheckCircle, XCircle } from 'lucide-react';
 
 export default function Submit() {
+  const API = useGroupApi();
   const [name, setName] = useState('');
   const [gender, setGender] = useState('neutral');
 

@@ -1,416 +1,304 @@
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
-import { eq, notInArray, and, ne, inArray, or, isNotNull, isNull, desc, asc } from 'drizzle-orm';
+import { eq, and, ne, or, isNull, desc, asc, exists } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { createAuth, type AuthBindings } from './auth';
 import * as schema from './schema';
 import { fetchNames, levenshtein } from './utils';
 
-type Bindings = {
-  DB: D1Database;
-  ASSETS: Fetcher;
-  GOOGLE_API_KEY: string;
+type Bindings = AuthBindings & { ASSETS: Fetcher; GOOGLE_API_KEY?: string };
+type Context = {
+  Bindings: Bindings;
+  Variables: { userId: string; groupId: string; role: 'owner' | 'member' };
+};
+
+const app = new Hono<Context>();
+const groupPath = '/api/groups/:groupId';
+const { groups, members, names, votes, authUsers } = schema;
+const nameFields = { id: names.id, name: names.name, gender: names.gender };
+const visibleNames = (groupId: string) => or(isNull(names.groupId), eq(names.groupId, groupId));
+const validGender = (value: unknown) => value === 'boy' || value === 'girl' || value === 'neutral';
+const validVote = (value: unknown) => value === 'like' || value === 'dislike' || value === 'maybe';
+
+async function hashInvite(token: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-const app = new Hono<{ Bindings: Bindings }>();
-
-// API Routes
-app.get('/api/health', (c) => {
-  return c.json({ status: 'ok' });
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store');
+  c.header('X-Content-Type-Options', 'nosniff');
 });
 
+app.get('/api/health', (c) => c.json({ status: 'ok' }));
 
-// GET /api/names
-app.get('/api/names', async (c) => {
-  try {
-    const db = drizzle(c.env.DB, { schema });
-    const userName = c.req.query('userName') || 'anonymous';
-
-    // Optimized: Use LEFT JOIN to find names without a vote from this user
-    // This avoids the "too many variables" error with notInArray on large lists
-    let result = await db.select({
-      id: schema.names.id,
-      name: schema.names.name,
-      gender: schema.names.gender,
-      phoneticHash: schema.names.phoneticHash,
-      createdAt: schema.names.createdAt,
-      createdBy: schema.names.createdBy,
-    })
-      .from(schema.names)
-      .leftJoin(
-        schema.votes,
-        and(
-          eq(schema.names.id, schema.votes.nameId),
-          eq(schema.votes.userName, userName)
-        )
-      )
-      .where(isNull(schema.votes.id))
-      .all();
-
-    // If no names found, checks for "maybe" votes to recycle
-    if (result.length === 0) {
-      const maybeVotes = await db.select({ nameId: schema.votes.nameId })
-        .from(schema.votes)
-        .where(and(
-          eq(schema.votes.userName, userName),
-          eq(schema.votes.vote, 'maybe')
-        ))
-        .orderBy(asc(schema.votes.createdAt))
-        .all();
-
-      if (maybeVotes.length > 0) {
-        const maybeNameIds = maybeVotes.map(v => v.nameId);
-        const recycledNames = await db.select()
-          .from(schema.names)
-          .where(inArray(schema.names.id, maybeNameIds))
-          .all();
-
-        // Sort to match vote order (oldest first)
-        result = recycledNames.sort((a, b) => {
-          return maybeNameIds.indexOf(a.id) - maybeNameIds.indexOf(b.id);
-        });
-      }
-    }
-
-    return c.json(result);
-  } catch (e) {
-    console.error(e);
-    return c.json({ error: e.message }, 500);
-  }
+app.on(['GET', 'POST'], '/api/auth/*', (c) => {
+  const auth = createAuth(c.env, c.req.raw);
+  if (!auth) return c.json({ error: 'Sign-in is unavailable on this deployment.' }, 503);
+  return auth.handler(c.req.raw);
 });
 
-app.post('/api/names', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const body = await c.req.json();
-  const { name, gender, userName } = body;
-  const createdBy = userName || 'anonymous';
-
-  if (!name || !gender) {
-    return c.json({ error: 'Name and gender are required' }, 400);
+app.use('/api/*', async (c, next) => {
+  const auth = createAuth(c.env, c.req.raw);
+  if (!auth) return c.json({ error: 'Sign-in is unavailable on this deployment.' }, 503);
+  if (c.req.method !== 'GET' && c.req.header('Origin') !== c.env.BETTER_AUTH_URL) {
+    return c.json({ error: 'Invalid request origin.' }, 403);
   }
-
-  try {
-    // Check for existing name (case-insensitive)
-    // Check for existing name (case-insensitive)
-    const allNames = await db.select()
-      .from(schema.names)
-      .where(eq(schema.names.name, name)) // SQLite is case-insensitive by default for text usually, but to be safe we might want lower(), but let's stick to exact match or rely on user input matching. Actually, the seed check used lower(), but the schema is text. Let's do a rigorous check.
-      // Drizzle doesn't have a simple lower() helper in the query builder easily without sql operator.
-      // But looking at seed logic: "currentNames.some(n => n.name.toLowerCase() === candidate.name.toLowerCase())"
-      // Detailed check:
-      // Let's first just try to find it.
-      .all();
-
-    const existingName = allNames.find(n => n.name.toLowerCase() === name.toLowerCase());
-
-    if (existingName) {
-      // Name exists! Treat this as a vote for the existing name.
-      // Check if user already voted?
-      const userName = createdBy || 'anonymous';
-
-      const existingVote = await db.select()
-        .from(schema.votes)
-        .where(and(
-          eq(schema.votes.userName, userName),
-          eq(schema.votes.nameId, existingName.id)
-        ))
-        .get();
-
-      if (!existingVote) {
-        await db.insert(schema.votes).values({
-          id: crypto.randomUUID(),
-          userName: userName,
-          nameId: existingName.id,
-          vote: 'like',
-          createdAt: new Date(),
-        });
-      }
-
-      // Return success as if created (or special status)
-      return c.json({ id: existingName.id, name: existingName.name, status: 'merged' }, 200);
-    }
-
-    const id = crypto.randomUUID();
-    await db.insert(schema.names).values({
-      id,
-      name,
-      gender,
-      createdAt: new Date(),
-      createdBy: createdBy || 'anonymous', // save creator
-    });
-
-    // Auto-vote for the creator
-    if (createdBy) {
-      await db.insert(schema.votes).values({
-        id: crypto.randomUUID(),
-        userName: createdBy,
-        nameId: id,
-        vote: 'like', // Assume submitting is liking
-        createdAt: new Date(),
-      });
-    }
-
-    return c.json({ id, name, status: 'created' }, 201);
-  } catch (e) {
-    console.error(e);
-    return c.json({ error: 'Failed to create name' }, 500);
-  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) return c.json({ error: 'Log in to continue.' }, 401);
+  c.set('userId', session.user.id);
+  await next();
 });
 
-app.get('/api/votes', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const userName = c.req.query('userName') || 'anonymous';
-
-  try {
-    const result = await db.select({
-      nameId: schema.votes.nameId,
-      vote: schema.votes.vote,
-      createdAt: schema.votes.createdAt,
-      name: schema.names.name,
-      gender: schema.names.gender
-    })
-      .from(schema.votes)
-      .innerJoin(schema.names, eq(schema.votes.nameId, schema.names.id))
-      .where(eq(schema.votes.userName, userName))
-      .orderBy(desc(schema.votes.createdAt))
-      .all();
-
-    return c.json(result);
-  } catch (e) {
-    console.error(e);
-    return c.json({ error: 'Failed to fetch votes' }, 500);
-  }
+app.get('/api/groups', async (c) => {
+  const db = drizzle(c.env.DB);
+  const result = await db.select({ id: groups.id, name: groups.name, role: members.role })
+    .from(members)
+    .innerJoin(groups, eq(groups.id, members.groupId))
+    .where(eq(members.userId, c.get('userId')))
+    .orderBy(asc(groups.name), asc(groups.id));
+  return c.json(result);
 });
 
-app.post('/api/vote', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const body = await c.req.json();
-  const { nameId, vote, userName } = body;
-
-  if (!nameId || !vote || !userName) {
-    return c.json({ error: 'Name ID, vote, and userName are required' }, 400);
-  }
+app.post('/api/groups', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  if (!name || name.length > 80) return c.json({ error: 'Enter a group name of up to 80 characters.' }, 400);
 
   const id = crypto.randomUUID();
-  try {
-    const existingVote = await db.select()
-      .from(schema.votes)
-      .where(and(
-        eq(schema.votes.userName, userName),
-        eq(schema.votes.nameId, nameId)
-      ))
-      .get();
+  const db = drizzle(c.env.DB);
+  await db.batch([
+    db.insert(groups).values({ id, name }),
+    db.insert(members).values({ groupId: id, userId: c.get('userId'), role: 'owner' }),
+  ]);
+  return c.json({ id, name, role: 'owner' }, 201);
+});
 
-    if (existingVote) {
-      await db.update(schema.votes)
-        .set({ vote, createdAt: new Date() })
-        .where(eq(schema.votes.id, existingVote.id))
-        .run();
-    } else {
-      await db.insert(schema.votes).values({
-        id,
-        userName,
-        nameId,
-        vote,
-        createdAt: new Date(),
-      });
-    }
+app.post('/api/invites/accept', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (typeof body?.token !== 'string' || !/^[a-f0-9]{64}$/.test(body.token)) {
+    return c.json({ error: 'This invitation is invalid.' }, 400);
+  }
 
-    // Check for match
-    let isMatch = false;
-    if (vote === 'like') {
-      // 1. Check if another user liked/superliked this name
-      const otherLikes = await db.select()
-        .from(schema.votes)
-        .where(
-          and(
-            eq(schema.votes.nameId, nameId),
-            ne(schema.votes.userName, userName),
-            inArray(schema.votes.vote, ['like'])
-          )
+  const userId = c.get('userId');
+  const tokenHash = await hashInvite(body.token);
+  const now = Date.now();
+  const db = c.env.DB;
+  const [, , result] = await db.batch<{ groupId: string }>([
+    db.prepare(`
+      UPDATE group_invites SET used_by = ?
+      WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?
+        AND NOT EXISTS (
+          SELECT 1 FROM group_members WHERE group_id = group_invites.group_id AND user_id = ?
         )
-        .limit(1);
+    `).bind(userId, tokenHash, now, userId),
+    db.prepare(`
+      INSERT INTO group_members (group_id, user_id, role)
+      SELECT group_id, ?, 'member' FROM group_invites
+      WHERE token_hash = ? AND used_by = ?
+      ON CONFLICT (group_id, user_id) DO NOTHING
+    `).bind(userId, tokenHash, userId),
+    db.prepare(`
+      SELECT group_id AS groupId FROM group_invites
+      WHERE token_hash = ? AND (used_by = ? OR (used_by IS NULL AND expires_at > ?
+        AND EXISTS (SELECT 1 FROM group_members WHERE group_id = group_invites.group_id AND user_id = ?)))
+    `).bind(tokenHash, userId, now, userId),
+  ]);
 
-      if (otherLikes.length > 0) {
-        isMatch = true;
-      }
-      // Simplified: We now auto-vote on creation, so we don't need to check createdBy explicitly here.
-      // If the creator submitted it, they have a vote record. If they liked it, it's a match.
-    }
-
-    return c.json({ status: 'voted', match: isMatch }, 201);
-  } catch (e) {
-    return c.json({ error: 'Failed to record vote' }, 500);
-  }
-
+  const invite = result.results[0];
+  if (!invite) return c.json({ error: 'This invitation has expired or already been used.' }, 404);
+  return c.json(invite);
 });
 
-app.post('/api/ai/alternatives', async (c) => {
-  const body = await c.req.json();
-  const { name, gender } = body;
+app.use(`${groupPath}/*`, async (c, next) => {
+  const db = drizzle(c.env.DB);
+  const groupId = c.req.param('groupId');
+  if (!groupId) return c.json({ error: 'Group not found.' }, 404);
+  const member = await db.select({ role: members.role }).from(members)
+    .where(and(eq(members.groupId, groupId), eq(members.userId, c.get('userId'))))
+    .get();
+  if (!member) return c.json({ error: 'Group not found.' }, 404);
 
-  if (!name || !gender) {
-    return c.json({ error: 'Name and gender are required' }, 400);
+  c.set('groupId', groupId);
+  c.set('role', member.role);
+  await next();
+});
+
+app.get(`${groupPath}/members`, async (c) => {
+  const db = drizzle(c.env.DB);
+  const result = await db.select({ id: authUsers.id, name: authUsers.name, role: members.role })
+    .from(members).innerJoin(authUsers, eq(members.userId, authUsers.id))
+    .where(eq(members.groupId, c.get('groupId')))
+    .orderBy(asc(authUsers.name), asc(authUsers.id));
+  return c.json(result);
+});
+
+app.post(`${groupPath}/invites`, async (c) => {
+  if (c.get('role') !== 'owner') return c.json({ error: 'Only the group owner can invite people.' }, 403);
+
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+    (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  await c.env.DB.prepare('INSERT INTO group_invites (token_hash, group_id, expires_at) VALUES (?, ?, ?)')
+    .bind(await hashInvite(token), c.get('groupId'), expiresAt).run();
+  return c.json({ token }, 201);
+});
+
+app.get(`${groupPath}/names`, async (c) => {
+  const db = drizzle(c.env.DB);
+  const { groupId, userId } = c.var;
+  const myVote = and(eq(names.id, votes.nameId), eq(votes.groupId, groupId), eq(votes.userId, userId));
+
+  const unvoted = await db.select(nameFields).from(names)
+    .leftJoin(votes, myVote)
+    .where(and(visibleNames(groupId), isNull(votes.nameId)));
+  if (unvoted.length) return c.json(unvoted);
+
+  const maybe = await db.select(nameFields).from(names)
+    .innerJoin(votes, myVote)
+    .where(and(visibleNames(groupId), eq(votes.vote, 'maybe')))
+    .orderBy(asc(votes.createdAt));
+  return c.json(maybe);
+});
+
+app.post(`${groupPath}/names`, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  if (!name || name.length > 100 || !validGender(body?.gender)) {
+    return c.json({ error: 'Enter a name of up to 100 characters and select a gender.' }, 400);
+  }
+
+  const { groupId, userId } = c.var;
+  const db = c.env.DB;
+  const id = crypto.randomUUID();
+  const now = Math.floor(Date.now() / 1000);
+  const existingName = 'SELECT id, name FROM names WHERE (group_id = ? OR group_id IS NULL) AND lower(name) = lower(?) ORDER BY group_id, id LIMIT 1';
+  const [insert, , result] = await db.batch<{ id: string; name: string }>([
+    db.prepare(`
+      INSERT INTO names (id, name, gender, created_at, created_by, group_id)
+      SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${existingName})
+    `).bind(id, name, body.gender, now, userId, groupId, groupId, name),
+    db.prepare(`
+      INSERT INTO group_votes (group_id, user_id, name_id, vote, created_at)
+      SELECT ?, ?, candidate.id, 'like', ? FROM (${existingName}) AS candidate WHERE true
+      ON CONFLICT (group_id, user_id, name_id) DO NOTHING
+    `).bind(groupId, userId, now, groupId, name),
+    db.prepare(existingName).bind(groupId, name),
+  ]);
+
+  const created = insert.meta.changes > 0;
+  return c.json({ ...result.results[0], status: created ? 'created' : 'merged' }, created ? 201 : 200);
+});
+
+app.get(`${groupPath}/votes`, async (c) => {
+  const db = drizzle(c.env.DB);
+  const { groupId, userId } = c.var;
+  const result = await db.select({
+    nameId: votes.nameId,
+    vote: votes.vote,
+    createdAt: votes.createdAt,
+    name: names.name,
+    gender: names.gender,
+  }).from(votes)
+    .innerJoin(names, eq(votes.nameId, names.id))
+    .where(and(eq(votes.groupId, groupId), eq(votes.userId, userId), visibleNames(groupId)))
+    .orderBy(desc(votes.createdAt));
+  return c.json(result);
+});
+
+app.post(`${groupPath}/vote`, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const nameId = body?.nameId;
+  const vote = body?.vote;
+  if (typeof nameId !== 'string' || !nameId || !validVote(vote)) {
+    return c.json({ error: 'A name and a valid vote are required.' }, 400);
+  }
+
+  const db = drizzle(c.env.DB);
+  const { groupId, userId } = c.var;
+  const name = await db.select({ id: names.id }).from(names)
+    .where(and(eq(names.id, nameId), visibleNames(groupId))).get();
+  if (!name) return c.json({ error: 'Name not found.' }, 404);
+
+  const createdAt = new Date();
+  await db.insert(votes).values({ groupId, userId, nameId, vote, createdAt })
+    .onConflictDoUpdate({ target: [votes.groupId, votes.userId, votes.nameId], set: { vote, createdAt } });
+
+  const match = vote === 'like' && Boolean(await db.select({ nameId: votes.nameId }).from(votes)
+    .where(and(eq(votes.groupId, groupId), eq(votes.nameId, nameId), ne(votes.userId, userId),
+      eq(votes.vote, 'like'))).get());
+  return c.json({ status: 'voted', match }, 201);
+});
+
+app.get(`${groupPath}/matches`, async (c) => {
+  const db = drizzle(c.env.DB);
+  const { groupId, userId } = c.var;
+  const otherVote = alias(votes, 'other_vote');
+  const result = await db.select({ ...nameFields, createdBy: authUsers.name }).from(votes)
+    .innerJoin(names, eq(names.id, votes.nameId))
+    .leftJoin(authUsers, and(eq(names.groupId, groupId), eq(authUsers.id, names.createdBy)))
+    .where(and(eq(votes.groupId, groupId), eq(votes.userId, userId),
+      eq(votes.vote, 'like'), visibleNames(groupId),
+      exists(db.select({ nameId: otherVote.nameId }).from(otherVote).where(and(
+        eq(otherVote.groupId, votes.groupId), eq(otherVote.nameId, votes.nameId),
+        ne(otherVote.userId, userId), eq(otherVote.vote, 'like'),
+      )))));
+  return c.json(result);
+});
+
+app.post(`${groupPath}/ai/:kind`, async (c) => {
+  const kind = c.req.param('kind');
+  if (kind !== 'alternatives' && kind !== 'similar-vibes') return c.json({ error: 'Unknown suggestion type.' }, 404);
+  const body = await c.req.json().catch(() => null);
+  if (typeof body?.name !== 'string' || !body.name.trim() || body.name.length > 100 || !validGender(body?.gender)) {
+    return c.json({ error: 'A name and gender are required.' }, 400);
   }
 
   const apiKey = c.env.GOOGLE_API_KEY;
-  if (!apiKey) {
-    return c.json({ error: 'API key not configured' }, 500);
-  }
-
-  try {
-    const { generateAlternatives } = await import('./ai');
-    const alternatives = await generateAlternatives(name, gender, apiKey);
-    return c.json({ alternatives });
-
-  } catch (e) {
-    console.error("AI Generation Error:", e);
-    return c.json({ error: 'Failed to generate alternatives' }, 500);
-  }
+  if (!apiKey) return c.json({ error: 'AI suggestions are unavailable.' }, 503);
+  const { generateAlternatives, generateSimilarVibes } = await import('./ai');
+  const generate = kind === 'alternatives' ? generateAlternatives : generateSimilarVibes;
+  return c.json({ alternatives: await generate(body.name, body.gender, apiKey) });
 });
 
-app.post('/api/ai/similar-vibes', async (c) => {
-  const body = await c.req.json();
-  const { name, gender } = body;
+app.post(`${groupPath}/seed`, async (c) => {
+  const db = drizzle(c.env.DB);
+  const groupId = c.get('groupId');
+  const currentNames = await db.select({ name: names.name }).from(names).where(visibleNames(groupId));
+  const candidates = await fetchNames(150);
+  const known = currentNames.map(({ name }) => name.toLowerCase());
+  const added: string[] = [];
+  const inserts = [];
 
-  if (!name || !gender) {
-    return c.json({ error: 'Name and gender are required' }, 400);
+  for (const candidate of candidates) {
+    if (inserts.length === 50) break;
+    const name = candidate.name.trim();
+    if (!name || known.some((existing) => levenshtein(existing, name.toLowerCase()) < 2)) continue;
+
+    known.push(name.toLowerCase());
+    added.push(name);
+    inserts.push(c.env.DB.prepare(`
+      INSERT INTO names (id, name, gender, created_at, group_id)
+      SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (
+        SELECT 1 FROM names WHERE (group_id IS NULL OR group_id = ?) AND lower(name) = lower(?)
+      )
+    `).bind(crypto.randomUUID(), name,
+      candidate.gender === 'male' ? 'boy' : candidate.gender === 'female' ? 'girl' : 'neutral',
+      Math.floor(Date.now() / 1000), groupId, groupId, name));
   }
 
-  const apiKey = c.env.GOOGLE_API_KEY;
-  if (!apiKey) {
-    return c.json({ error: 'API key not configured' }, 500);
-  }
-
-  try {
-    const { generateSimilarVibes } = await import('./ai');
-    const alternatives = await generateSimilarVibes(name, gender, apiKey);
-    return c.json({ alternatives });
-  } catch (e) {
-    console.error("AI Generation Error:", e);
-    return c.json({ error: 'Failed to generate similar vibes' }, 500);
-  }
+  const results = inserts.length ? await c.env.DB.batch(inserts) : [];
+  const addedNames = added.filter((_, index) => results[index].meta.changes > 0);
+  return c.json({ added: addedNames.length, names: addedNames });
 });
 
+app.all('/api/*', (c) => c.json({ error: 'Endpoint not found.' }, 404));
+app.get('/*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
-app.get('/api/matches', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const userName = c.req.query('userName');
-
-  if (!userName) {
-    return c.json({ error: 'User name header required' }, 400);
-  }
-
-  try {
-    // Strategy:
-    // 1. Get all names the current user has liked
-    // 2. Filter those names where:
-    //    a. Another user has liked them
-    //    b. OR Another user created them
-
-    // Get user likes
-    const userLikes = await db.select({ nameId: schema.votes.nameId })
-      .from(schema.votes)
-      .where(and(
-        eq(schema.votes.userName, userName),
-        inArray(schema.votes.vote, ['like'])
-      ))
-      .all();
-
-    const likedNameIds = userLikes.map(v => v.nameId);
-
-    if (likedNameIds.length === 0) {
-      return c.json([]);
-    }
-
-    // Find matches among these liked names
-
-    // Condition A: Others liked
-    const agreedVotes = await db.select({ nameId: schema.votes.nameId })
-      .from(schema.votes)
-      .where(and(
-        inArray(schema.votes.nameId, likedNameIds),
-        ne(schema.votes.userName, userName),
-        inArray(schema.votes.vote, ['like'])
-      ))
-      .all();
-
-    const agreedNameIds = new Set(agreedVotes.map(v => v.nameId));
-
-    // For Condition B, we need to check the names table for those we haven't already found in A
-    // (Optimization: only check names that aren't already matched via votes)
-
-    // Fetch details for all liked names to check creator and return data
-    const likedNamesDetails = await db.select()
-      .from(schema.names)
-      .where(inArray(schema.names.id, likedNameIds))
-      .all();
-
-    const matches = likedNamesDetails.filter(n => {
-      // Is matched by vote?
-      if (agreedNameIds.has(n.id)) return true;
-
-      return false;
-    });
-
-    return c.json(matches);
-
-  } catch (e) {
-    console.error(e);
-    return c.json({ error: 'Failed to fetch matches' }, 500);
-  }
-});
-
-
-app.post('/api/seed', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-
-  try {
-    // 1. Fetch current names
-    const currentNames = await db.select().from(schema.names).all();
-
-    // 2. Fetch candidates (request more than 50 to allow for duplicates/similarity rejections)
-    const candidates = await fetchNames(150);
-
-    const addedNames: string[] = [];
-    const minLevenshteinDistance = 2;
-
-    for (const candidate of candidates) {
-      if (addedNames.length >= 50) break;
-
-      // Check for exact match in DB or already added in this batch
-      const exactMatch = currentNames.some(n => n.name.toLowerCase() === candidate.name.toLowerCase()) ||
-        addedNames.includes(candidate.name);
-
-      if (exactMatch) continue;
-
-      // Check for similarity
-      const isSimilar = currentNames.some(n => levenshtein(n.name.toLowerCase(), candidate.name.toLowerCase()) < minLevenshteinDistance);
-
-      if (isSimilar) continue;
-
-      // Add to DB
-      const id = crypto.randomUUID();
-      await db.insert(schema.names).values({
-        id,
-        name: candidate.name,
-        gender: candidate.gender === 'male' ? 'boy' : candidate.gender === 'female' ? 'girl' : 'neutral',
-        createdAt: new Date(),
-      });
-
-      addedNames.push(candidate.name);
-    }
-
-    return c.json({ added: addedNames.length, names: addedNames });
-
-  } catch (e) {
-    console.error(e);
-    return c.json({ error: 'Failed to seed database' }, 500);
-  }
-});
-
-// Serve static assets (React App)
-// This wildcard route must be last to allow API routes to be handled first
-app.get('/*', async (c) => {
-  return c.env.ASSETS.fetch(c.req.raw);
+app.onError((error, c) => {
+  console.error('Nomen request failed', c.req.method, c.req.routePath, error);
+  return c.json({ error: 'Something went wrong. Try again.' }, 500);
 });
 
 export default app;

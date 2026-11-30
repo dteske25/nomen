@@ -5,7 +5,7 @@
     "useDefineForClassFields": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
-    "types": ["vite/client"],
+
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -18,12 +18,12 @@
 
     /* Linting */
     "strict": true,
-    "types": ["@cloudflare/workers-types"],
+    "types": ["vite/client", "@cloudflare/workers-types"],
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src"]
+  "include": ["src", "worker"]
 }

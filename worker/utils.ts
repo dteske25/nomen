@@ -43,9 +43,9 @@ export async function fetchNames(count: number): Promise<CandidateName[]> {
     throw new Error('Failed to fetch names from randomuser.me');
   }
 
-  const data = await response.json() as any;
+  const data = await response.json() as { results: { name: { first: string }; gender: string }[] };
   
-  return data.results.map((r: any) => ({
+  return data.results.map((r) => ({
     name: r.name.first,
     gender: r.gender, // 'male' or 'female'
   }));

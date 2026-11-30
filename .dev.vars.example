@@ -1,0 +1,5 @@
+BETTER_AUTH_URL=http://localhost:8787
+BETTER_AUTH_SECRET=replace-with-a-unique-random-secret
+AUTH_CLIENT_ID=nomen-local
+AUTH_CLIENT_SECRET=replace-with-the-local-client-secret
+AUTH_ISSUER=http://localhost:8788/api/auth
