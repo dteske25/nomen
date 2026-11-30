@@ -1,75 +1,37 @@
+export type Group = { id: string; name: string; role: 'owner' | 'member' };
+type Vote = 'like' | 'dislike' | 'maybe';
 
-let currentUserName = localStorage.getItem('userName') || '';
-
-export const API = {
-  setApiUser: (name: string) => {
-    currentUserName = name;
-  },
-  getNames: async () => {
-    const res = await fetch(`/api/names?userName=${encodeURIComponent(currentUserName)}`);
-    return res.json();
-  },
-  submitName: async (name: string, gender: string) => {
-    const res = await fetch('/api/names', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name,
-        gender,
-        userName: currentUserName
-      }),
-    });
-    return res.json();
-  },
-  seed: async () => {
-    const res = await fetch('/api/seed', {
-      method: 'POST',
-    });
-    return res.json();
-  },
-  vote: async (nameId: string, vote: 'like' | 'dislike' | 'maybe') => {
-    const res = await fetch('/api/vote', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        nameId,
-        vote,
-        userName: currentUserName
-      }),
-    });
-    return res.json();
-  },
-  getMatches: async () => {
-    const res = await fetch(`/api/matches?userName=${encodeURIComponent(currentUserName)}`);
-    return res.json();
-  },
-  getAlternatives: async (name: string, gender: string) => {
-    const res = await fetch('/api/ai/alternatives', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ name, gender, userName: currentUserName }),
-    });
-    return res.json();
-  },
-  getVotes: async () => {
-    const res = await fetch(`/api/votes?userName=${encodeURIComponent(currentUserName)}`);
-    return res.json();
-  },
-  getSimilarVibes: async (name: string, gender: string) => {
-    const res = await fetch('/api/ai/similar-vibes', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ name, gender, userName: currentUserName }),
-    });
-    return res.json();
+async function request<T = unknown>(path: string, body?: object): Promise<T> {
+  const response = await fetch(path, body === undefined ? undefined : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(result?.error ?? 'Request failed. Try again.');
   }
+  return response.json();
+}
+
+export const groupApi = {
+  list: () => request<Group[]>('/api/groups'),
+  create: (name: string) => request<Group>('/api/groups', { name }),
+  join: (token: string) => request<{ groupId: string }>('/api/invites/accept', { token }),
 };
 
+export function createGroupApi(groupId: string) {
+  const base = `/api/groups/${encodeURIComponent(groupId)}`;
+  return {
+    getMembers: () => request<Group[]>(`${base}/members`),
+    invite: () => request<{ token: string }>(`${base}/invites`, {}),
+    getNames: () => request(`${base}/names`),
+    submitName: (name: string, gender: string) => request(`${base}/names`, { name, gender }),
+    seed: () => request(`${base}/seed`, {}),
+    vote: (nameId: string, vote: Vote) => request(`${base}/vote`, { nameId, vote }),
+    getMatches: () => request(`${base}/matches`),
+    getAlternatives: (name: string, gender: string) => request(`${base}/ai/alternatives`, { name, gender }),
+    getVotes: () => request(`${base}/votes`),
+    getSimilarVibes: (name: string, gender: string) => request(`${base}/ai/similar-vibes`, { name, gender }),
+  };
+}

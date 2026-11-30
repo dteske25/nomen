@@ -1,15 +1,14 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import History from './History';
-import { API } from '../lib/api';
 import { MemoryRouter } from 'react-router-dom';
 
-vi.mock('../lib/api', () => ({
-    API: {
+const API = vi.hoisted(() => ({
         getVotes: vi.fn(),
         vote: vi.fn(),
-    },
 }));
+
+vi.mock('../context/GroupContext', () => ({ useGroupApi: () => API }));
 
 describe('History', () => {
     beforeEach(() => {
@@ -17,7 +16,7 @@ describe('History', () => {
     });
 
     it('renders loading state initially', () => {
-        (API.getVotes as any).mockReturnValue(new Promise(() => { }));
+        API.getVotes.mockReturnValue(new Promise(() => { }));
         render(
             <MemoryRouter>
                 <History />
@@ -27,7 +26,7 @@ describe('History', () => {
     });
 
     it('renders empty state when no votes', async () => {
-        (API.getVotes as any).mockResolvedValue([]);
+        API.getVotes.mockResolvedValue([]);
         render(
             <MemoryRouter>
                 <History />
@@ -49,7 +48,7 @@ describe('History', () => {
                 createdAt: new Date().toISOString(),
             },
         ];
-        (API.getVotes as any).mockResolvedValue(mockVotes);
+        API.getVotes.mockResolvedValue(mockVotes);
 
         render(
             <MemoryRouter>
@@ -72,7 +71,7 @@ describe('History', () => {
                 createdAt: new Date().toISOString(),
             },
         ];
-        (API.getVotes as any).mockResolvedValue(mockVotes);
+        API.getVotes.mockResolvedValue(mockVotes);
 
         render(
             <MemoryRouter>
@@ -93,7 +92,7 @@ describe('History', () => {
 
         // Actually the code has specific styles for active state.
 
-        (API.vote as any).mockResolvedValue({});
+        API.vote.mockResolvedValue({});
 
         // Click dislike (first button in the group usually, let's verify render order in code)
         // Code: Dislike, Maybe, Like

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { API } from '../lib/api';
+import { useCallback, useEffect, useState } from 'react';
+import { useGroupApi } from '../context/GroupContext';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Check, X, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -13,14 +13,11 @@ type VoteRecord = {
 };
 
 export default function History() {
+  const API = useGroupApi();
   const [votes, setVotes] = useState<VoteRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadVotes();
-  }, []);
-
-  const loadVotes = async () => {
+  const loadVotes = useCallback(async () => {
     try {
       const data = await API.getVotes();
       if (Array.isArray(data)) {
@@ -31,7 +28,11 @@ export default function History() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [API]);
+
+  useEffect(() => {
+    loadVotes();
+  }, [loadVotes]);
 
   const handleUpdateVote = async (nameId: string, newVote: 'like' | 'dislike' | 'maybe') => {
     // Optimistic update

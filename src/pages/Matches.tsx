@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { API } from '../lib/api';
+import { useGroupApi } from '../context/GroupContext';
 import { Sparkles, Loader2, PartyPopper } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -7,10 +7,11 @@ type MatchRecord = {
   id: string;
   name: string;
   gender: string;
-  createdBy?: string;
+  createdBy?: string | null;
 };
 
 export default function Matches() {
+  const API = useGroupApi();
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -26,7 +27,7 @@ export default function Matches() {
       }
     };
     fetchMatches();
-  }, []);
+  }, [API]);
 
   if (loading) {
     return (
@@ -44,7 +45,7 @@ export default function Matches() {
           <PartyPopper className="text-app-accent" />
           Matches
         </h1>
-        <p className="text-muted mt-2">Names you both love!</p>
+        <p className="text-muted mt-2">Names you and another group member like.</p>
       </div>
 
       {matches.length === 0 ? (
@@ -73,7 +74,7 @@ export default function Matches() {
                 </span>
                 {match.createdBy && (
                   <p className="text-xs text-muted mt-2 font-medium">
-                    Suggested by {match.createdBy === (localStorage.getItem('userName') || 'anonymous') ? 'you' : match.createdBy}
+                    Suggested by {match.createdBy}
                   </p>
                 )}
               </div>

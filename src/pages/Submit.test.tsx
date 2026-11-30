@@ -1,13 +1,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Submit from './Submit';
-import { API } from '../lib/api';
 
-vi.mock('../lib/api', () => ({
-    API: {
+const API = vi.hoisted(() => ({
         submitName: vi.fn(),
-    },
 }));
+
+vi.mock('../context/GroupContext', () => ({ useGroupApi: () => API }));
 
 describe('Submit', () => {
     beforeEach(() => {
@@ -27,7 +26,7 @@ describe('Submit', () => {
     });
 
     it('submits name', async () => {
-        (API.submitName as any).mockResolvedValue({});
+        API.submitName.mockResolvedValue({});
         render(<Submit />);
 
         const input = screen.getByPlaceholderText(/e.g. Avery/i);
@@ -53,7 +52,7 @@ describe('Submit', () => {
     });
 
     it('handles error', async () => {
-        (API.submitName as any).mockRejectedValue(new Error('Failed'));
+        API.submitName.mockRejectedValue(new Error('Failed'));
         render(<Submit />);
 
         const input = screen.getByPlaceholderText(/e.g. Avery/i);

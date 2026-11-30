@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { API } from '../lib/api';
+import { useCallback, useEffect, useState } from 'react';
+import { useGroupApi } from '../context/GroupContext';
 import { Check, X, Clock, Sparkles, Loader2, Wand2, Plus, PartyPopper } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -11,6 +11,7 @@ type NameRecord = {
 };
 
 export default function Rate() {
+  const API = useGroupApi();
   const [names, setNames] = useState<NameRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalData, setModalData] = useState<{ title: string; items: string[] } | null>(null);
@@ -18,7 +19,7 @@ export default function Rate() {
   const [matchName, setMatchName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchNames = async () => {
+  const fetchNames = useCallback(async () => {
     try {
       const data = (await API.getNames()) as NameRecord[];
 
@@ -36,17 +37,17 @@ export default function Rate() {
       }
 
       setNames(data);
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      setError(e.message || "Unknown error");
+      setError(e instanceof Error ? e.message : "Unknown error");
     } finally {
       setLoading(false);
     }
-  };
+  }, [API]);
 
   useEffect(() => {
     fetchNames();
-  }, []);
+  }, [fetchNames]);
 
   const handleVote = async (vote: 'like' | 'dislike' | 'maybe') => {
     if (names.length === 0) return;
@@ -63,7 +64,7 @@ export default function Rate() {
       }
     } catch (e) {
       console.error("Failed to submit vote", e);
-      // Ideally revert optimistic update here
+      setNames((pending) => pending.some(({ id }) => id === current.id) ? pending : [current, ...pending]);
     }
   };
 
@@ -148,9 +149,13 @@ export default function Rate() {
       <button
         onClick={async () => {
           setLoading(true);
-          await API.seed();
-          // Short delay to allow DB update to propagate if needed, then refetch
-          setTimeout(fetchNames, 1000);
+          try {
+            await API.seed();
+            await fetchNames();
+          } catch (error) {
+            setError((error as Error).message);
+            setLoading(false);
+          }
         }}
         className="bg-app-brand text-onbrand px-6 py-3 rounded-xl font-bold hover:bg-brandhover transition-colors shadow-lg"
       >
