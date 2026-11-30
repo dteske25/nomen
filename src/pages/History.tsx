@@ -49,21 +49,21 @@ export default function History() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 flex flex-col items-center pb-20">
+    <div className="min-h-screen bg-canvas p-6 flex flex-col items-center pb-20">
       <div className="w-full max-w-md">
         <header className="flex items-center gap-4 mb-8">
-          <Link to="/" className="p-2 bg-white rounded-full shadow-sm hover:shadow-md transition-all text-slate-600">
+          <Link to="/" className="p-2 bg-surface rounded-full shadow-sm hover:shadow-md transition-all text-muted">
             <ArrowLeft size={24} />
           </Link>
-          <h1 className="text-2xl font-bold text-slate-800">Your Votes</h1>
+          <h1 className="text-2xl font-bold text-ink">Your Votes</h1>
         </header>
 
         {loading ? (
-          <div className="text-center py-10 text-slate-400">Loading history...</div>
+          <div className="text-center py-10 text-muted">Loading history...</div>
         ) : votes.length === 0 ? (
-          <div className="text-center py-12 text-slate-400">
+          <div className="text-center py-12 text-muted">
             <p>No votes yet.</p>
-            <Link to="/rate" className="text-purple-600 font-semibold mt-2 inline-block">Start rating names</Link>
+            <Link to="/rate" className="text-app-accent font-semibold mt-2 inline-block">Start rating names</Link>
           </div>
         ) : (
           <div className="space-y-4">
@@ -73,19 +73,19 @@ export default function History() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
-                className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between"
+                className="bg-surface p-4 rounded-xl shadow-sm border border-line flex items-center justify-between"
               >
                 <div>
-                  <h3 className="font-bold text-lg text-slate-800 flex items-center gap-2">
+                  <h3 className="font-bold text-lg text-ink flex items-center gap-2">
                     {vote.name}
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider ${vote.gender === 'girl' ? 'bg-pink-100 text-pink-600' :
-                        vote.gender === 'boy' ? 'bg-blue-100 text-blue-600' :
-                          'bg-yellow-100 text-yellow-600'
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider ${vote.gender === 'girl' ? 'bg-rosebg text-rose' :
+                        vote.gender === 'boy' ? 'bg-infobg text-info' :
+                          'bg-warningbg text-app-warning'
                       }`}>
                       {vote.gender}
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted">
                     {new Date(vote.createdAt).toLocaleDateString()}
                   </p>
                 </div>
@@ -95,8 +95,8 @@ export default function History() {
                   <button
                     onClick={() => handleUpdateVote(vote.nameId, 'dislike')}
                     className={`p-2 rounded-full transition-colors ${vote.vote === 'dislike'
-                        ? 'bg-red-500 text-white shadow-md'
-                        : 'bg-slate-50 text-slate-300 hover:bg-slate-100'
+                        ? 'bg-app-brand text-onbrand shadow-md'
+                        : 'bg-canvas text-muted hover:bg-hover'
                       }`}
                   >
                     <X size={16} strokeWidth={3} />
@@ -105,8 +105,8 @@ export default function History() {
                   <button
                     onClick={() => handleUpdateVote(vote.nameId, 'maybe')}
                     className={`p-2 rounded-full transition-colors ${vote.vote === 'maybe'
-                        ? 'bg-yellow-500 text-white shadow-md'
-                        : 'bg-slate-50 text-slate-300 hover:bg-slate-100'
+                        ? 'bg-warningfill text-onbrand shadow-md'
+                        : 'bg-canvas text-muted hover:bg-hover'
                       }`}
                   >
                     <Clock size={16} strokeWidth={3} />
@@ -115,8 +115,8 @@ export default function History() {
                   <button
                     onClick={() => handleUpdateVote(vote.nameId, 'like')}
                     className={`p-2 rounded-full transition-colors ${vote.vote === 'like'
-                        ? 'bg-green-500 text-white shadow-md'
-                        : 'bg-slate-50 text-slate-300 hover:bg-slate-100'
+                        ? 'bg-successfill text-onbrand shadow-md'
+                        : 'bg-canvas text-muted hover:bg-hover'
                       }`}
                   >
                     <Check size={16} strokeWidth={3} />

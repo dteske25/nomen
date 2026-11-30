@@ -26,23 +26,23 @@ export default function Submit() {
 
   return (
     <div className="flex flex-col items-center justify-center py-6">
-      <h2 className="text-2xl font-bold mb-6 text-slate-800">Add a New Name</h2>
+      <h2 className="text-2xl font-bold mb-6 text-ink">Add a New Name</h2>
       
-      <form onSubmit={handleSubmit} className="w-full max-w-sm bg-white p-6 rounded-2xl shadow-lg border border-slate-100 space-y-4">
+      <form onSubmit={handleSubmit} className="w-full max-w-sm bg-surface p-6 rounded-2xl shadow-lg border border-line space-y-4">
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Name</label>
+          <label className="block text-sm font-medium text-ink mb-1">Name</label>
           <input 
             type="text" 
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-400 focus:border-transparent outline-none transition-all"
+            className="w-full px-4 py-2 border border-control rounded-lg focus:ring-2 focus:ring-app-accent focus:border-transparent outline-none transition-all"
             placeholder="e.g. Avery"
             required
           />
         </div>
         
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Gender</label>
+          <label className="block text-sm font-medium text-ink mb-1">Gender</label>
           <div className="flex gap-2">
             {['boy', 'girl', 'neutral'].map((g) => (
               <button
@@ -51,8 +51,8 @@ export default function Submit() {
                 onClick={() => setGender(g)}
                 className={`flex-1 py-2 px-3 rounded-lg text-sm font-semibold capitalize border ${
                   gender === g 
-                    ? 'bg-gradient-to-r from-blue-500 to-pink-500 text-white border-transparent'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-app-brand text-onbrand border-control'
+                    : 'bg-surface text-muted border-line hover:bg-canvas'
                 }`}
               >
                 {g}
@@ -66,18 +66,18 @@ export default function Submit() {
         <button 
           type="submit" 
           disabled={status === 'submitting'}
-          className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold text-lg hover:bg-slate-800 transition-colors disabled:opacity-50"
+          className="w-full bg-app-brand text-onbrand py-3 rounded-xl font-bold text-lg hover:bg-brandhover transition-colors disabled:opacity-50"
         >
           {status === 'submitting' ? 'Saving...' : 'Add Name'}
         </button>
 
         {status === 'success' && (
-          <div className="flex items-center justify-center gap-2 text-green-600 font-medium animate-in fade-in slide-in-from-bottom-2">
+          <div className="flex items-center justify-center gap-2 text-app-success font-medium animate-in fade-in slide-in-from-bottom-2">
             <CheckCircle size={20} /> Saved!
           </div>
         )}
         {status === 'error' && (
-          <div className="flex items-center justify-center gap-2 text-red-600 font-medium animate-in fade-in slide-in-from-bottom-2">
+          <div className="flex items-center justify-center gap-2 text-app-danger font-medium animate-in fade-in slide-in-from-bottom-2">
             <XCircle size={20} /> Error saving name.
           </div>
         )}

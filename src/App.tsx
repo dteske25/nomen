@@ -49,26 +49,26 @@ function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+    <div className="min-h-screen bg-canvas text-ink font-sans">
       <NamePrompt isOpen={showNamePrompt} onSave={handleSaveName} />
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10 px-4 py-3 flex items-center justify-between shadow-sm">
-        <Link to="/" className="text-xl font-bold bg-gradient-to-r from-pink-500 to-blue-500 bg-clip-text text-transparent">
+      <header className="bg-surface border-b border-line sticky top-0 z-10 px-4 py-3 flex items-center justify-between shadow-sm">
+        <Link to="/" className="text-xl font-bold text-app-accent">
           Nomen
         </Link>
         <nav className="flex gap-4">
-          <Link to="/" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full">
+          <Link to="/" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
             <HomeIcon size={24} />
           </Link>
-          <Link to="/submit" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full">
+          <Link to="/submit" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
             <PlusCircle size={24} />
           </Link>
-          <Link to="/rate" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full">
+          <Link to="/rate" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
             <Heart size={24} />
           </Link>
-          <Link to="/matches" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full relative">
+          <Link to="/matches" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full relative">
             <Sparkles size={24} />
           </Link>
-          <Link to="/history" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full">
+          <Link to="/history" className="p-2 text-muted hover:text-ink hover:bg-hover rounded-full">
             <HistoryIcon size={24} />
           </Link>
         </nav>

@@ -128,13 +128,13 @@ export default function Rate() {
 
   if (error) return (
     <div className="text-center p-10 space-y-4">
-      <h3 className="text-xl font-bold text-red-500">Error Loading Names</h3>
-      <pre className="bg-red-50 p-4 rounded text-left overflow-auto text-xs text-red-800">
+      <h3 className="text-xl font-bold text-app-danger">Error Loading Names</h3>
+      <pre className="bg-dangerbg p-4 rounded text-left overflow-auto text-xs text-app-danger">
         {error}
       </pre>
       <button
         onClick={() => window.location.reload()}
-        className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600"
+        className="bg-app-brand text-onbrand px-4 py-2 rounded hover:bg-brandhover"
       >
         Retry
       </button>
@@ -152,7 +152,7 @@ export default function Rate() {
           // Short delay to allow DB update to propagate if needed, then refetch
           setTimeout(fetchNames, 1000);
         }}
-        className="bg-purple-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-purple-700 transition-colors shadow-lg"
+        className="bg-app-brand text-onbrand px-6 py-3 rounded-xl font-bold hover:bg-brandhover transition-colors shadow-lg"
       >
         More Suggestions
       </button>
@@ -171,20 +171,20 @@ export default function Rate() {
           exit={{ scale: 0.8, opacity: 0, x: -200, rotate: -20 }} // Simple exit, swipe logic can be more complex
           className="absolute inset-0 flex flex-col"
         >
-          <div className="flex-1 bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col items-center justify-center text-center p-8 relative overflow-hidden">
+          <div className="flex-1 bg-surface rounded-3xl shadow-2xl border border-line flex flex-col items-center justify-center text-center p-8 relative overflow-hidden">
 
             {/* Decorative Background */}
-            <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-slate-50 to-transparent"></div>
+            <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-canvas to-transparent"></div>
 
             <div className="relative z-10">
-              <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold uppercase mb-4 tracking-wider ${currentName.gender === 'girl' ? 'bg-pink-100 text-pink-600' :
-                currentName.gender === 'boy' ? 'bg-blue-100 text-blue-600' :
-                  'bg-yellow-100 text-yellow-600'
+              <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold uppercase mb-4 tracking-wider ${currentName.gender === 'girl' ? 'bg-rosebg text-rose' :
+                currentName.gender === 'boy' ? 'bg-infobg text-info' :
+                  'bg-warningbg text-app-warning'
                 }`}>
                 {currentName.gender}
               </span>
 
-              <h2 className="text-5xl font-black text-slate-800 mb-2 tracking-tight">
+              <h2 className="text-5xl font-black text-ink mb-2 tracking-tight">
                 {currentName.name}
               </h2>
 
@@ -193,14 +193,14 @@ export default function Rate() {
               <div className="flex gap-2 mt-6">
                 <button
                   onClick={handleGetAlternatives}
-                  className="flex items-center gap-2 px-4 py-2 bg-purple-50 text-purple-600 rounded-full text-sm font-semibold hover:bg-purple-100 transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 bg-hover text-app-accent rounded-full text-sm font-semibold hover:bg-rosebg transition-colors"
                 >
                   <Sparkles size={16} />
                   Spellings
                 </button>
                 <button
                   onClick={handleGetSimilarVibes}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-600 rounded-full text-sm font-semibold hover:bg-blue-100 transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 bg-infobg text-info rounded-full text-sm font-semibold hover:bg-infobg transition-colors"
                 >
                   <Wand2 size={16} />
                   Similar Vibes
@@ -213,19 +213,19 @@ export default function Rate() {
           <div className="flex items-center justify-center gap-6 mt-8">
             <button
               onClick={() => handleVote('dislike')}
-              className="p-4 bg-white rounded-full shadow-lg text-red-500 hover:bg-red-50 hover:scale-110 transition-all"
+              className="p-4 bg-surface rounded-full shadow-lg text-app-danger hover:bg-dangerbg hover:scale-110 transition-all"
             >
               <X size={32} strokeWidth={3} />
             </button>
             <button
               onClick={() => handleVote('maybe')}
-              className="p-3 bg-white rounded-full shadow-lg text-yellow-500 hover:bg-yellow-50 hover:scale-110 transition-all mt-4"
+              className="p-3 bg-surface rounded-full shadow-lg text-app-warning hover:bg-warningbg hover:scale-110 transition-all mt-4"
             >
               <Clock size={24} strokeWidth={3} />
             </button>
             <button
               onClick={() => handleVote('like')}
-              className="p-4 bg-white rounded-full shadow-lg text-green-500 hover:bg-green-50 hover:scale-110 transition-all"
+              className="p-4 bg-surface rounded-full shadow-lg text-app-success hover:bg-successbg hover:scale-110 transition-all"
             >
               <Check size={32} strokeWidth={3} />
             </button>
@@ -248,24 +248,24 @@ export default function Rate() {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl overflow-hidden"
+              className="bg-surface rounded-2xl p-6 w-full max-w-sm shadow-xl overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-bold flex items-center gap-2">
-                  <Sparkles className="text-purple-500" size={20} />
+                  <Sparkles className="text-app-accent" size={20} />
                   {modalData.title}
                 </h3>
                 <button
                   onClick={() => setModalData(null)}
-                  className="text-slate-400 hover:text-slate-600"
+                  className="text-muted hover:text-ink"
                 >
                   <X size={20} />
                 </button>
               </div>
 
               {loadingModal ? (
-                <div className="flex flex-col items-center justify-center py-8 text-slate-500">
+                <div className="flex flex-col items-center justify-center py-8 text-muted">
                   <Loader2 className="animate-spin mb-2" size={32} />
                   <p>Conjuring names...</p>
                 </div>
@@ -273,11 +273,11 @@ export default function Rate() {
                 <div className="space-y-2">
                   {modalData.items.length > 0 ? (
                     modalData.items.map((alt, i) => (
-                      <div key={i} className="p-3 bg-slate-50 rounded-xl font-medium text-slate-700 flex justify-between items-center group hover:bg-purple-50 transition-colors">
+                      <div key={i} className="p-3 bg-canvas rounded-xl font-medium text-ink flex justify-between items-center group hover:bg-hover transition-colors">
                         <span>{alt}</span>
                         <button
                           onClick={() => handleAddToList(alt)}
-                          className="p-2 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-full transition-colors"
+                          className="p-2 text-muted hover:text-app-success hover:bg-successbg rounded-full transition-colors"
                           title="Add to list"
                         >
                           <Plus size={18} />
@@ -285,7 +285,7 @@ export default function Rate() {
                       </div>
                     ))
                   ) : (
-                    <div className="text-center py-4 text-slate-500">
+                    <div className="text-center py-4 text-muted">
                       No suggestions found.
                     </div>
                   )}
@@ -303,7 +303,7 @@ export default function Rate() {
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 text-white p-6 text-center"
+            className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 text-onbrand p-6 text-center"
             onClick={() => setMatchName(null)}
           >
             <motion.div
@@ -311,7 +311,7 @@ export default function Rate() {
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.2, type: "spring" }}
             >
-              <h1 className="text-6xl font-black bg-gradient-to-r from-pink-500 via-red-500 to-yellow-500 bg-clip-text text-transparent mb-4 drop-shadow-2xl">
+              <h1 className="text-6xl font-black bg-gradient-to-r from-app-accent via-app-accent to-app-warning bg-clip-text text-transparent mb-4 drop-shadow-2xl">
                 It's a Match!
               </h1>
             </motion.div>
@@ -322,7 +322,7 @@ export default function Rate() {
               transition={{ delay: 0.4, type: "spring", bounce: 0.6 }}
               className="mb-8"
             >
-              <div className="bg-white text-slate-900 rounded-3xl px-8 py-4 text-4xl font-black shadow-[0_0_50px_rgba(236,72,153,0.5)] transform -rotate-2">
+              <div className="bg-surface text-ink rounded-3xl px-8 py-4 text-4xl font-black shadow-[0_0_50px_rgba(153,9,9,0.5)] transform -rotate-2">
                 {matchName}
               </div>
             </motion.div>
@@ -338,7 +338,7 @@ export default function Rate() {
                   e.stopPropagation();
                   setMatchName(null);
                 }}
-                className="bg-white text-slate-900 px-8 py-3 rounded-full font-bold hover:bg-slate-100 transition-colors"
+                className="bg-surface text-ink px-8 py-3 rounded-full font-bold hover:bg-hover transition-colors"
               >
                 Keep Swiping
               </button>
@@ -349,7 +349,7 @@ export default function Rate() {
               {[...Array(20)].map((_, i) => (
                 <motion.div
                   key={i}
-                  className="absolute text-yellow-400"
+                  className="absolute text-app-warning"
                   initial={{
                     x: Math.random() * window.innerWidth,
                     y: -20,
