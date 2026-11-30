@@ -13,19 +13,19 @@ describe('NamePrompt', () => {
         expect(screen.getByText(/welcome/i)).toBeInTheDocument();
     });
 
-    it('calls onSave with trimmed name when submitted', () => {
+    it('calls onSave with the selected user when submitted', () => {
         const onSave = vi.fn();
         render(<NamePrompt isOpen={true} onSave={onSave} />);
 
-        const input = screen.getByLabelText(/your name/i);
-        fireEvent.change(input, { target: { value: '  John Doe  ' } });
+        const select = screen.getByRole('combobox', { name: /select user/i });
+        fireEvent.change(select, { target: { value: 'Daric' } });
 
         const button = screen.getByRole('button', { name: /continue/i });
         expect(button).toBeEnabled();
 
         fireEvent.click(button);
 
-        expect(onSave).toHaveBeenCalledWith('John Doe');
+        expect(onSave).toHaveBeenCalledWith('Daric');
     });
 
     it('disables submit button when input is empty', () => {
