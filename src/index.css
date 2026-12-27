@@ -28,6 +28,19 @@
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--color-focus);
   outline-offset: 3px;
+}
+
+.nomen { background-image: radial-gradient(ellipse 75% 32rem at 82% 0, var(--color-glow), transparent 80%); }
+.nomen header { background: var(--color-background); box-shadow: none; }
+.nomen header nav a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.nomen h1 { letter-spacing: -.045em; text-wrap: balance; }
+.welcome { padding-block: clamp(56px, 14svh, 152px); }
+.welcome h1 { font-size: clamp(2.75rem, 9vw, 5rem); line-height: 1; letter-spacing: -.06em; }
+.welcome p { font-size: 1.125rem; max-width: 36ch; }
+.welcome button:hover:enabled { background: var(--color-text); color: var(--color-background); }
+@media (max-width: 480px) {
+  .nomen header > div { gap: 4px; }
+  .nomen header nav { max-width: 100%; flex-wrap: wrap; gap: 0; }
 }
