@@ -38,3 +38,10 @@ npx wrangler dev
 ```
 
 The Worker test exercises sign-in with a fixture OIDC provider and local D1, including the upgrade from the original schema. It does not use production OAuth credentials or the production database.
+
+## Pull request previews
+
+Cloudflare Workers Builds builds each non-production branch with npm and runs
+`npm exec --yes --package=wrangler@4.160.0 -- wrangler preview --config wrangler.preview.toml`.
+The separate entry point serves the frontend without a database or sign-in.
+Use the newest Cloudflare link on the PR. Only main uses the production configuration.

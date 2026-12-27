@@ -42,10 +42,10 @@ function Layout() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas font-sans text-ink">
+    <div className="nomen min-h-screen bg-canvas font-sans text-ink">
       <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 py-3 shadow-sm">
         <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="text-xl font-bold text-app-accent">Nomen</Link>
+          <Link to="/" className="text-xl font-bold tracking-tight text-ink">Nomen</Link>
           {session.data && <nav aria-label="Main navigation" className="flex gap-1">
             {navItems.map(({ path, label, Icon }) => (
               <Link key={path} to={path} aria-label={label} aria-current={pathname === path ? 'page' : undefined}
@@ -56,14 +56,14 @@ function Layout() {
       </header>
       {session.isPending ? <p role="status" className="mx-auto max-w-md p-4 text-muted">Checking your session…</p>
         : session.data ? <SignedIn key={session.data.user.id} name={session.data.user.name} />
-          : <main className="mx-auto max-w-md space-y-4 px-4 py-12">
-            <h1 className="text-4xl font-extrabold">Find the perfect name together.</h1>
+          : <main className="welcome mx-auto max-w-xl space-y-6 px-6">
+            <h1 className="font-bold">Find the perfect name together.</h1>
             <p className="text-muted">{pathname === '/join' ? 'Log in to accept your group invitation.' : 'Vote on names and see which ones your group likes.'}</p>
             {(error || session.error || new URLSearchParams(search).has('sign-in')) &&
               <p role="alert" className="text-app-accent">{error || (session.error?.status === 503
                 ? 'Sign-in is unavailable on this deployment.' : 'Could not sign in. Try again.')}</p>}
             <button type="button" onClick={logIn} disabled={signingIn || session.error?.status === 503}
-              className="rounded-xl border border-control bg-app-brand px-6 py-3 font-semibold text-onbrand hover:bg-brandhover disabled:opacity-60">
+              className="rounded-lg border border-control bg-app-brand px-6 py-3 font-semibold text-onbrand hover:bg-brandhover disabled:opacity-60">
               {signingIn ? 'Opening sign-in…' : 'Log in'}
             </button>
           </main>}
