@@ -113,13 +113,14 @@ test('central sign-in, migration, invitations, and group isolation', async (t) =
     return body;
   }
 
-  async function logIn(actor) {
+  async function logIn(actor, preference) {
     const target = origin + '/join#test-invite';
-    const start = await request('/api/auth/sign-in/social', { body: {
+    const start = await request('/api/auth/sign-in/social', { cookie: preference, body: {
       provider: 'dteske', callbackURL: target, disableRedirect: true,
     } });
     const { url } = await read(start);
     const authorization = new URL(url);
+    assert.equal(authorization.searchParams.get("prompt"), preference ? "select_account" : null);
     const callback = new URL(authorization.searchParams.get('redirect_uri'));
     assert.equal(callback.href, origin + '/api/auth/callback/dteske');
     assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
@@ -130,6 +131,7 @@ test('central sign-in, migration, invitations, and group isolation', async (t) =
     const state = start.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     const completed = await request(callback.pathname + callback.search, { cookie: state });
     assert.equal(completed.status, 302);
+    assert.match(completed.headers.get("set-cookie"), /__Host-choose-account=;[^,]*Max-Age=0/i);
     assert.equal(completed.headers.get('location'), target);
     const cookies = completed.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     const session = await read(await request('/api/auth/get-session', { cookie: cookies }));
@@ -140,7 +142,7 @@ test('central sign-in, migration, invitations, and group isolation', async (t) =
   assert.equal((await request('/api/groups')).status, 401);
   const owner = await logIn('owner');
   const partner = await logIn('partner');
-  const outsider = await logIn('outsider');
+  const outsider = await logIn('outsider', '__Host-choose-account=1');
   assert.equal((await request('/api/groups', { cookie: owner, body: { name: 'Invalid' }, requestOrigin: issuer })).status, 403);
 
   const createGroup = async (cookie, name) => read(await request('/api/groups', { cookie, body: { name } }), 201);
@@ -186,6 +188,8 @@ test('central sign-in, migration, invitations, and group isolation', async (t) =
   assert.deepEqual((await read(await groupRequest(first, 'matches', owner))).map(({ id }) => id), [custom.id]);
   assert.deepEqual((await read(await groupRequest(first, 'names', winner))).map(({ id }) => id), ['legacy']);
 
-  assert.equal((await request('/api/auth/sign-out', { cookie: winner, body: {} })).status, 200);
+  const logout = await request('/api/auth/sign-out', { cookie: winner, body: {} });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie'), /__Host-choose-account=1/);
   assert.equal((await groupRequest(first, 'votes', winner)).status, 401);
 });
